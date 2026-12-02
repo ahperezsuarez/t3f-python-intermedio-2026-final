@@ -44,3 +44,13 @@ class ProductService:
             return False, f"Error {res.status_code}: No se pudo eliminar"
         except requests.exceptions.RequestException as e:
             return False, f"Error de red: {e}"
+
+    @staticmethod
+    def get_like(name: str) -> Tuple[Optional[List[Dict]], Optional[str]]:
+        try:
+            res = requests.get(f"{API_BASE_URL}/like?name={name}", timeout=5)
+            if res.status_code == 200:
+                return res.json(), None
+            return None, res.json().get("detail", "Error buscando clientes similares")
+        except requests.exceptions.RequestException as e:
+            return None, f"Error de red: {e}"

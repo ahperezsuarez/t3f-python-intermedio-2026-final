@@ -33,3 +33,13 @@ class CustomerService:
             return False, res.json().get("detail", "No se puede eliminar")
         except requests.exceptions.RequestException as e:
             return False, f"Error de red: {e}"
+
+    @staticmethod
+    def get_exact(name: str) -> Tuple[Optional[List[Dict]], Optional[str]]:
+        try:
+            res = requests.get(f"{API_CUSTOMERS_URL}/exact?name={name}", timeout=5)
+            if res.status_code == 200:
+                return res.json(), None
+            return None, res.json().get("detail", "Error buscando cliente exacto")
+        except requests.exceptions.RequestException as e:
+            return None, f"Error de red: {e}"

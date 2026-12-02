@@ -13,32 +13,63 @@ class SaleView(ctk.CTkFrame):
         self.grid_rowconfigure(0, weight=1)
 
         self.cart_items = []
-        self.customers_data = {}
-        self.products_data = {}
+        self.customers_list = []
+        self.products_list = []
+
+        self.selected_customer_id = None
+        self.selected_product = None
 
         # Columna Izquierda: Generar Venta
         self.checkout_frame = ctk.CTkFrame(self, corner_radius=10)
         self.checkout_frame.grid(row=0, column=0, padx=15, pady=15, sticky="nsew")
 
-        ctk.CTkLabel(self.checkout_frame, text="Nueva Venta", font=ctk.CTkFont(size=18, weight="bold")).pack(padx=20, pady=(20, 15))
+        ctk.CTkLabel(self.checkout_frame, text="Nueva Venta", font=ctk.CTkFont(size=18, weight="bold")).pack(padx=20, pady=(15, 10))
 
-        self.cb_customers = ctk.CTkComboBox(self.checkout_frame, values=["Cargando..."])
-        self.cb_customers.pack(padx=20, pady=8, fill="x")
+        # Clientes (Búsqueda interactiva)
+        customer_input_frame = ctk.CTkFrame(self.checkout_frame, fg_color="transparent")
+        customer_input_frame.pack(padx=20, pady=5, fill="x")
+        customer_input_frame.grid_columnconfigure(0, weight=1)
 
-        self.cb_products = ctk.CTkComboBox(self.checkout_frame, values=["Cargando..."])
-        self.cb_products.pack(padx=20, pady=8, fill="x")
+        self.txt_customers = ctk.CTkEntry(customer_input_frame, placeholder_text="Email del cliente...")
+        self.txt_customers.grid(row=0, column=0, sticky="nsew", padx=(0, 5))
+        self.txt_customers.bind("<Return>", lambda event: self.search_customers())
 
+        btn_search_customer = ctk.CTkButton(customer_input_frame, text="Buscar", width=80, command=self.search_customers, fg_color=COLORS.get("info", "#1f6aa5"))
+        btn_search_customer.grid(row=0, column=1, sticky="nsew")
+        
+        # --- CLIENTES: Contenedor fijo de tamaño independiente ---
+        customers_container = ctk.CTkFrame(self.checkout_frame, height=65, fg_color="transparent")
+        customers_container.pack(padx=20, pady=(0, 5), fill="x")
+        customers_container.pack_propagate(False)
+
+        self.scroll_customers = ctk.CTkScrollableFrame(customers_container, fg_color="transparent")
+        self.scroll_customers.pack(fill="both", expand=True)
+
+        # Productos (Búsqueda interactiva)
+        self.txt_products = ctk.CTkEntry(self.checkout_frame, placeholder_text="Buscar producto...")
+        self.txt_products.pack(padx=20, pady=(5, 5), fill="x")
+        self.txt_products.bind("<KeyRelease>", self.filter_products)
+        
+        # --- PRODUCTOS: Contenedor fijo de tamaño independiente ---
+        products_container = ctk.CTkFrame(self.checkout_frame, height=95, fg_color="transparent")
+        products_container.pack(padx=20, pady=(0, 5), fill="x")
+        products_container.pack_propagate(False)
+
+        self.scroll_products = ctk.CTkScrollableFrame(products_container, fg_color="transparent")
+        self.scroll_products.pack(fill="both", expand=True)
+
+        # Cantidad
         self.txt_qty = ctk.CTkEntry(self.checkout_frame, placeholder_text="Cantidad")
-        self.txt_qty.pack(padx=20, pady=8, fill="x")
+        self.txt_qty.pack(padx=20, pady=5, fill="x")
 
         btn_add = ctk.CTkButton(self.checkout_frame, text="Agregar al Carrito", command=self.add_to_cart, fg_color=COLORS["info"])
-        btn_add.pack(padx=20, pady=8, fill="x")
+        btn_add.pack(padx=20, pady=5, fill="x")
 
-        self.cart_box = ctk.CTkTextbox(self.checkout_frame, height=120)
-        self.cart_box.pack(padx=20, pady=8, fill="x")
+        self.cart_box = ctk.CTkTextbox(self.checkout_frame, height=90)
+        self.cart_box.pack(padx=20, pady=5, fill="x")
 
-        self.lbl_total = ctk.CTkLabel(self.checkout_frame, text="Total: $0.00", font=ctk.CTkFont(size=16, weight="bold"))
-        self.lbl_total.pack(padx=20, pady=8)
+        self.lbl_total = ctk.CTkLabel(self.checkout_frame, text="Total: $0.00", font=ctk.CTkFont(size=15, weight="bold"))
+        self.lbl_total.pack(padx=20, pady=5)
 
         btn_process = ctk.CTkButton(self.checkout_frame, text="Confirmar Venta", command=self.process_sale, fg_color=COLORS["success"])
         btn_process.pack(padx=20, pady=(5, 15), fill="x")
@@ -51,56 +82,145 @@ class SaleView(ctk.CTkFrame):
         self.scroll = ctk.CTkScrollableFrame(self.history_frame)
         self.scroll.pack(fill="both", expand=True, padx=15, pady=(0, 15))
 
-        self.load_dropdowns()
+        self.load_data()
         self.load_sales_history()
 
-    def load_dropdowns(self):
-        # 1. Cargar Clientes
-        customers, err = CustomerService.get_all()
-        if customers:
-            self.customers_data = {f"#{c['id']} - {c['name']}": c["id"] for c in customers}
-            self.cb_customers.configure(values=list(self.customers_data.keys()))
-            self.cb_customers.set(list(self.customers_data.keys())[0])
-        else:
-            self.customers_data = {}
-            self.cb_customers.configure(values=["Sin clientes registrados"])
-            self.cb_customers.set("Sin clientes registrados")
+    def load_data(self):
+        """Carga inicial de clientes y productos desde los servicios."""
+        customers, _ = CustomerService.get_all()
+        self.customers_list = customers if customers else []
 
-        # 2. Cargar Productos
-        prods, err = ProductService.get_all()
-        if prods:
-            self.products_data = {
-                f"#{p['id']} {p['name']} (${p['price']})": {
-                    "id": p["id"], 
-                    "price": p["price"], 
-                    "name": p["name"]
-                } for p in prods
-            }
-            self.cb_products.configure(values=list(self.products_data.keys()))
-            self.cb_products.set(list(self.products_data.keys())[0])
-        else:
-            self.products_data = {}
-            self.cb_products.configure(values=["Sin stock / productos"])
-            self.cb_products.set("Sin stock / productos")
-            
+        prods, _ = ProductService.get_all()
+        self.products_list = prods if prods else []
+
+    def search_customers(self):
+        """Busca clientes y autoselecciona si hay coincidencia exacta o única."""
+        for w in self.scroll_customers.winfo_children():
+            w.destroy()
+
+        query = self.txt_customers.get().strip().lower()
+        if not query:
+            self.selected_customer_id = None
+            messagebox.showwarning("Atención", "Ingrese un email para buscar")
+            return
+
+        filtered = [
+            c for c in self.customers_list
+            if query in str(c.get('email', '')).lower()
+            or query in str(c.get('name', '')).lower()
+            or query in str(c.get('id', ''))
+        ]
+        
+        if not filtered:
+            messagebox.showinfo("Sin resultados", "No se encontraron clientes con ese criterio.")
+            return
+
+        # Autoseleccionar si hay una coincidencia exacta de email o nombre, o si es el único resultado
+        exact_match = next((c for c in filtered if query == str(c.get('email', '')).lower() or query == str(c.get('name', '')).lower()), None)
+        
+        if exact_match or len(filtered) == 1:
+            customer_to_select = exact_match if exact_match else filtered[0]
+            self.select_customer(customer_to_select)
+            # Aunque se autoseleccione, mostramos los elementos en el scrollframe
+            for c in filtered:
+                email_display = c.get('email', 'Sin email')
+                btn = ctk.CTkButton(
+                    self.scroll_customers, 
+                    text=f"#{c['id']} - {c['name']} ({email_display})", 
+                    anchor="w", 
+                    fg_color="transparent" if c['id'] != self.selected_customer_id else COLORS.get("info", "#1f6aa5"), 
+                    text_color=COLORS.get("text", "white"),
+                    command=lambda cust=c: self.select_customer(cust)
+                )
+                btn.pack(fill="x", pady=1)
+            return
+
+        for c in filtered:
+            email_display = c.get('email', 'Sin email')
+            btn = ctk.CTkButton(
+                self.scroll_customers,
+                text=f"#{c['id']} - {c['name']} ({email_display})",
+                anchor="w",
+                fg_color="transparent",
+                text_color=COLORS.get("text", "white"),
+                command=lambda cust=c: self.select_customer(cust)
+            )
+            btn.pack(fill="x", pady=1)
+
+    def select_customer(self, customer):
+        """Selecciona un cliente de la lista sin borrar el contenedor."""
+        self.selected_customer_id = customer['id']
+        self.txt_customers.delete(0, "end")
+        self.txt_customers.insert(0, customer['name'])
+
+    def filter_products(self, event=None):
+        """Filtra y muestra productos en el contenedor fijo."""
+        for w in self.scroll_products.winfo_children():
+            w.destroy()
+
+        query = self.txt_products.get().strip().lower()
+        if not query:
+            self.selected_product = None
+            return
+
+        filtered = [p for p in self.products_list if query in p['name'].lower()]
+
+        if not filtered:
+            return
+
+        
+
+        exact_match = next((p for p in filtered if query == p['name'].lower()), None)
+        
+        if exact_match or len(filtered) == 1:
+            prod_to_select = exact_match if exact_match else filtered[0]
+            self.selected_product = prod_to_select 
+
+        for p in filtered:
+            is_selected = self.selected_product and p['id'] == self.selected_product['id']
+            btn = ctk.CTkButton(
+                self.scroll_products,
+                text=f"#{p['id']} Nombre: {p['name']} (${p['price']}) Stock: {p['stock']}",
+                anchor="w", 
+                fg_color=COLORS.get("info", "#1f6aa5") if is_selected else "transparent", 
+                text_color=COLORS.get("text", "white"),
+                command=lambda prod=p: self.select_product(prod)
+            )
+            btn.pack(fill="x", pady=1)
+
+    def select_product(self, product):
+        """Selecciona un producto de la lista sin borrar el contenedor."""
+        self.selected_product = product
+        self.txt_products.delete(0, "end")
+        self.txt_products.insert(0, product['name'])
+        
+        # Refrescamos visualmente el contenedor para marcar el botón seleccionado
+        self.filter_products()
+
     def add_to_cart(self):
-        selected_prod = self.cb_products.get()
         qty_str = self.txt_qty.get().strip()
 
-        if selected_prod not in self.products_data or not qty_str.isdigit():
-            messagebox.showwarning("Atención", "Seleccioná un producto y una cantidad válida")
+        if not self.selected_product or not qty_str.isdigit():
+            messagebox.showwarning("Atención", "Seleccioná un producto de la lista y una cantidad válida")
             return
 
         qty = int(qty_str)
         if qty <= 0:
             return
 
-        prod_info = self.products_data[selected_prod]
-        subtotal = prod_info["price"] * qty
-        self.cart_items.append({"product_id": prod_info["id"], "name": prod_info["name"], "quantity": qty, "price": prod_info["price"], "subtotal": subtotal})
+        subtotal = self.selected_product["price"] * qty
+        self.cart_items.append({
+            "product_id": self.selected_product["id"], 
+            "name": self.selected_product["name"], 
+            "quantity": qty, 
+            "price": self.selected_product["price"], 
+            "subtotal": subtotal
+        })
 
         self.update_cart_display()
         self.txt_qty.delete(0, "end")
+        self.txt_products.delete(0, "end")
+        self.selected_product = None
 
     def update_cart_display(self):
         self.cart_box.delete("1.0", "end")
@@ -111,23 +231,23 @@ class SaleView(ctk.CTkFrame):
         self.lbl_total.configure(text=f"Total: ${total:.2f}")
 
     def process_sale(self):
-        selected_cust = self.cb_customers.get()
-        if selected_cust not in self.customers_data or not self.cart_items:
-            messagebox.showwarning("Atención", "Debe seleccionar un cliente y tener productos en el carrito")
+        if not self.selected_customer_id or not self.cart_items:
+            messagebox.showwarning("Atención", "Debe seleccionar un cliente de la lista y tener productos en el carrito")
             return
 
-        customer_id = self.customers_data[selected_cust]
         items_payload = [{"product_id": i["product_id"], "quantity": i["quantity"]} for i in self.cart_items]
 
-        ok, err = SaleService.create_sale(customer_id, items_payload)
+        ok, err = SaleService.create_sale(self.selected_customer_id, items_payload)
         if not ok:
             messagebox.showerror("Error", err)
             return
 
         messagebox.showinfo("Éxito", "Venta procesada con éxito")
         self.cart_items.clear()
+        self.selected_customer_id = None
+        self.txt_customers.delete(0, "end")
         self.update_cart_display()
-        self.load_dropdowns()
+        self.load_data()
         self.load_sales_history()
 
     def load_sales_history(self):
@@ -149,5 +269,5 @@ class SaleView(ctk.CTkFrame):
 
     def refresh(self):
         """Actualiza todos los datos de la vista al enfocarla."""
-        self.load_dropdowns()
+        self.load_data()
         self.load_sales_history()

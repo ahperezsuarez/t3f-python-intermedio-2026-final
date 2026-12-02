@@ -10,10 +10,16 @@ class ProductModel:
         return cursor.fetchall()
 
     @staticmethod
-    def get_by_id(conn: sqlite3.Connection, product_id: int) -> Optional[sqlite3.Row]:
+    def get_by_id(conn: sqlite3.Connection, product_id: int) -> List[sqlite3.Row]:
         cursor = conn.cursor() 
         cursor.execute("SELECT id, name, price, stock FROM products WHERE id = ?",(product_id,))
         return cursor.fetchone()
+
+    @staticmethod
+    def get_like(conn:sqlite3.Connection, prod:str) -> List[sqlite3.Row]:
+        cursor = conn.cursor()
+        cursor.execute("SELECT id, name, price, stock FROM products WHERE name LIKE ?", (f"%{prod}%",))
+        return cursor.fetchall()
 
     @staticmethod
     def create(conn: sqlite3.Connection, name: str, price: float, stock: int) -> int:

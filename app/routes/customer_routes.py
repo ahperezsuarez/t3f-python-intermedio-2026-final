@@ -12,6 +12,14 @@ router = APIRouter(prefix="/customers", tags=["Customers"])
 def get_customers(db: sqlite3.Connection = Depends(get_db_connection)):
     return [dict(r) for r in CustomerModel.get_all(db)]
 
+@router.get("/exact", response_model=List[CustomerResponse])
+def get_customer_exact(name: str, db: sqlite3.Connection = Depends(get_db_connection)):
+    customer = CustomerModel.get_exact(db, name)
+    if not customer:
+        rows = CustomerModel.get_like(db, name)
+        return [dict(r) for r in rows]
+    return [dict(customer)]
+
 @router.post("/", response_model=CustomerResponse, status_code=status.HTTP_201_CREATED)
 def create_customer(data: CustomerCreate, db: sqlite3.Connection = Depends(get_db_connection)):
     c_id = CustomerModel.create(db, data.name, data.email, data.phone)
